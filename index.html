@@ -34,6 +34,8 @@ th,td{border-bottom:1px solid #e5e9f0;padding:7px 6px;text-align:left;vertical-a
 .err{background:#fde8e8;color:#9b1c1c;padding:10px;border-radius:8px;font-size:14px;margin:8px 0}
 .ok{background:#e7f6ec;color:#1d6b3a;padding:10px;border-radius:8px;font-size:14px;margin:8px 0}
 @media print{#omBanner,#sigArea{display:none!important}}
+#ttdKosong{display:none;margin-top:28px}
+@media print{#ttdKosong{display:block}}
 canvas#sig{border:1px dashed #9aa5b5;border-radius:8px;width:100%;height:160px;touch-action:none;background:#fff;display:block;margin:6px 0}
 img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
 .tabs button{background:#e8eef9;color:#1f6feb}
@@ -168,7 +170,14 @@ img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
     <div id="ttdArea" class="hidden" style="margin-top:16px">
       <label>Ditandatangani oleh Office Manager</label>
       <img id="ttdImg" alt="Tanda tangan" style="max-width:320px;border:1px solid #e5e9f0;border-radius:8px;display:block;background:#fff">
+      <div style="margin-top:6px"><b class="omNama"></b><br>Office Manager</div>
       <div id="ttdWaktu" class="muted" style="margin:6px 0 12px"></div>
+    </div>
+
+    <div id="ttdKosong">
+      Office Manager,
+      <div style="height:90px"></div>
+      <b class="omNama"></b>
     </div>
 
     <div class="row noprint" style="margin-top:16px">
@@ -186,6 +195,7 @@ img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
    KONFIGURASI
    ========================================================== */
 const OM_EMAIL = 'ramadhankrg2026@gmail.com';   // GANTI dengan email Office Manager
+const OM_NAMA = 'Ir. Syam';              // Nama di bawah tanda tangan rekap
 const RP_PER_MASUK = 20000;             // Rp per absen masuk (status Hadir)
 const KEY = 'absensi_v1';
 const TZ = 'Asia/Jakarta';
@@ -490,6 +500,8 @@ function renderRekap(){
     : 'Rekap bulan ini belum dibuat.';
   $('btnBuatWrap').classList.toggle('hidden', !!r);
   $('sigArea').classList.toggle('hidden', !r || !!r.ttd);
+  $('ttdKosong').classList.toggle('hidden', !!(r && r.ttd));
+  document.querySelectorAll('.omNama').forEach(e => e.textContent = OM_NAMA);
   $('ttdArea').classList.toggle('hidden', !(r && r.ttd));
   if(r && r.ttd){
     $('ttdImg').src = r.ttd;
@@ -564,7 +576,9 @@ async function unduhPdf(){
     if(r && r.ttd) doc.addImage(r.ttd, 'PNG', 126, y + 2, 66, 66 * 240 / 700);
     y += 28;
     doc.setDrawColor(60).line(130, y, R, y);
-    doc.setFontSize(9).text(r && r.ttd ? 'Ditandatangani ' + fmtWaktu(r.ttdAt) + ' WIB' : 'Nama dan tanda tangan', 130, y + 5);
+    doc.setFont('helvetica', 'bold').setFontSize(11).text(OM_NAMA, 130, y + 5.5);
+    doc.setFont('helvetica', 'normal').setFontSize(9);
+    if(r && r.ttd) doc.text('Ditandatangani ' + fmtWaktu(r.ttdAt) + ' WIB', 130, y + 10.5);
     doc.save('rekap-absensi-' + b + '.pdf');
   }catch(e){
     $('pdfMsg').textContent = e.message || 'PDF gagal dibuat.';
