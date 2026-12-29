@@ -59,14 +59,14 @@ img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
   <p class="muted" style="margin-top:0">Gunakan email yang sudah didaftarkan oleh Office Manager.</p>
   <label for="email">Email</label>
   <input id="email" type="email" autocomplete="email" inputmode="email">
-  <button onclick="kirimOtp()">Kirim kode</button>
+  <button onclick="kirimOtp()">Tampilkan kode</button>
 
   <div id="otpBox" class="hidden" style="margin-top:14px">
     <label for="otp">Kode OTP (6 digit)</label>
     <input id="otp" inputmode="numeric" maxlength="6" autocomplete="one-time-code">
     <button onclick="verifikasiOtp()">Masuk</button>
     <div class="warn">
-      <b>Mode demo:</b> kode ini hanya tampil untuk pengujian. Di versi produksi, kode dikirim ke email.<br>
+      <b>Mode demo:</b> kode tidak dikirim ke email, jadi tidak perlu cek inbox.<br>
       Kode demo: <b id="demoOtp"></b>
     </div>
   </div>
@@ -203,6 +203,11 @@ let db = loadDb() || {
   absensi: [],
   rekap: []
 };
+// Email OM selalu mengikuti OM_EMAIL, walau browser masih menyimpan data lama.
+(function(){
+  const om = db.users.find(u => u.role === 'om');
+  if(om) om.email = OM_EMAIL.trim().toLowerCase();
+})();
 
 /* ==========================================================
    WAKTU (zona Asia/Jakarta)
@@ -251,7 +256,7 @@ function kirimOtp(){
   pendingOtp = { email, code: String(Math.floor(100000 + Math.random() * 900000)) };
   $('demoOtp').textContent = pendingOtp.code;
   $('otpBox').classList.remove('hidden');
-  $('loginMsg').textContent = 'Kode sudah dikirim ke email Anda.';
+  $('loginMsg').textContent = 'Mode demo: tidak ada email yang dikirim. Ketik kode di kotak kuning, lalu klik Masuk.';
 }
 function verifikasiOtp(){
   if(pendingOtp && $('otp').value.trim() === pendingOtp.code){
