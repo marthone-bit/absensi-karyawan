@@ -33,6 +33,7 @@ th,td{border-bottom:1px solid #e5e9f0;padding:7px 6px;text-align:left;vertical-a
 .warn{background:#fff4e5;color:#8a4b00;padding:10px;border-radius:8px;font-size:14px;margin:8px 0}
 .err{background:#fde8e8;color:#9b1c1c;padding:10px;border-radius:8px;font-size:14px;margin:8px 0}
 .ok{background:#e7f6ec;color:#1d6b3a;padding:10px;border-radius:8px;font-size:14px;margin:8px 0}
+@media print{#omBanner,#sigArea{display:none!important}}
 canvas#sig{border:1px dashed #9aa5b5;border-radius:8px;width:100%;height:160px;touch-action:none;background:#fff;display:block;margin:6px 0}
 img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
 .tabs button{background:#e8eef9;color:#1f6feb}
@@ -143,7 +144,7 @@ img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
 
   <!-- Tab Rekap -->
   <div id="tab-rekap" class="card hidden">
-    <h3>Rekap bulanan</h3>
+    <h3>Rekap bulanan <span id="judulBulan"></span></h3>
     <div class="row noprint">
       <label style="margin:0">Bulan</label>
       <input id="bulanRekap" type="month" style="width:auto;margin:0" onchange="renderRekap()">
@@ -168,8 +169,13 @@ img.thumb{width:56px;height:56px;object-fit:cover;border-radius:8px}
       <label>Ditandatangani oleh Office Manager</label>
       <img id="ttdImg" alt="Tanda tangan" style="max-width:320px;border:1px solid #e5e9f0;border-radius:8px;display:block;background:#fff">
       <div id="ttdWaktu" class="muted" style="margin:6px 0 12px"></div>
-      <button class="ghost noprint" onclick="window.print()">Cetak rekap</button>
     </div>
+
+    <div class="row noprint" style="margin-top:16px">
+      <button onclick="unduhPdf()" id="btnPdf">Unduh PDF</button>
+      <button class="ghost" onclick="window.print()">Cetak rekap</button>
+    </div>
+    <div id="pdfMsg" class="err hidden"></div>
   </div>
 </section>
 
@@ -466,6 +472,8 @@ function renderRekap(){
   $('bulanRekap').value = b;
   const r = db.rekap.find(x => x.bulan === b);
   const data = ringkas(b);
+  $('judulBulan').textContent = namaBulan(b);
+  $('pdfMsg').classList.add('hidden');
   let total = 0;
   $('tblRekap').innerHTML = '<tr><th>Nama</th><th>Hadir</th><th>Izin</th><th>Cuti</th><th>Absen pulang</th><th>Total Rp</th></tr>' +
     data.map(d => {
@@ -496,6 +504,73 @@ function buatRekap(){
   db.rekap.push({ id: Date.now(), bulan: b, dibuat: new Date().toISOString(), ttd: null, ttdAt: null });
   saveDb();
   renderRekap(); renderOmBanner();
+}
+
+/* PDF rekap: dibuat langsung di browser, tidak bergantung pada dialog cetak */
+function namaBulan(b){
+  const [y, m] = b.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('id-ID', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+}
+function muatJsPdf(){
+  if(window.jspdf) return Promise.resolve();
+  return new Promise((ok, gagal) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js';
+    s.integrity = 'sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/';
+    s.crossOrigin = 'anonymous';
+    s.onload = ok;
+    s.onerror = () => { s.remove(); gagal(new Error('Gagal memuat pembuat PDF. Periksa koneksi internet, lalu coba lagi.')); };
+    document.head.appendChild(s);
+  });
+}
+async function unduhPdf(){
+  const btn = $('btnPdf');
+  btn.disabled = true;
+  $('pdfMsg').classList.add('hidden');
+  try{
+    await muatJsPdf();
+    const b = $('bulanRekap').value || parts().bulan;
+    const r = db.rekap.find(x => x.bulan === b);
+    const data = ringkas(b);
+    const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' });
+    const L = 18, R = 192;
+    let y = 24;
+    doc.setFont('helvetica', 'bold').setFontSize(16).text('Rekap Absensi Karyawan', L, y);
+    doc.setFont('helvetica', 'normal').setFontSize(11).text('Periode: ' + namaBulan(b), L, y += 7);
+    doc.text('Dicetak: ' + fmtWaktu(new Date().toISOString()) + ' WIB', L, y += 6);
+    const X = [96, 112, 128, 154, 190];
+    const kepala = () => {
+      doc.setFillColor(232, 238, 249).rect(L, y, R - L, 9, 'F');
+      doc.setFont('helvetica', 'bold').setFontSize(10).text('Nama', L + 2, y + 6);
+      ['Hadir', 'Izin', 'Cuti', 'Absen pulang', 'Total Rp'].forEach((t, i) => doc.text(t, X[i], y + 6, { align: 'right' }));
+      doc.setFont('helvetica', 'normal');
+      y += 9;
+    };
+    y += 8; kepala();
+    let total = 0;
+    data.forEach(d => {
+      const nama = doc.splitTextToSize(d.nama + (d.aktif ? '' : ' (nonaktif)'), 62);
+      const t = 4 + nama.length * 5;
+      if(y + t > 275){ doc.addPage(); y = 20; kepala(); }
+      doc.text(nama, L + 2, y + 6);
+      [d.hadir, d.izin, d.cuti, d.pulang, rp(d.rp)].forEach((v, i) => doc.text(String(v), X[i], y + 6, { align: 'right' }));
+      y += t;
+      doc.setDrawColor(220).line(L, y, R, y);
+      total += d.rp;
+    });
+    if(y + 75 > 285){ doc.addPage(); y = 20; }
+    doc.setFont('helvetica', 'bold').text('Total', L + 2, y + 7).text(rp(total), X[4], y + 7, { align: 'right' });
+    doc.setFont('helvetica', 'normal').text('Office Manager,', 130, y += 26);
+    if(r && r.ttd) doc.addImage(r.ttd, 'PNG', 126, y + 2, 66, 66 * 240 / 700);
+    y += 28;
+    doc.setDrawColor(60).line(130, y, R, y);
+    doc.setFontSize(9).text(r && r.ttd ? 'Ditandatangani ' + fmtWaktu(r.ttdAt) + ' WIB' : 'Nama dan tanda tangan', 130, y + 5);
+    doc.save('rekap-absensi-' + b + '.pdf');
+  }catch(e){
+    $('pdfMsg').textContent = e.message || 'PDF gagal dibuat.';
+    $('pdfMsg').classList.remove('hidden');
+  }
+  btn.disabled = false;
 }
 
 /* Tanda tangan */
